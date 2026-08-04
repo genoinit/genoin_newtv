@@ -27,6 +27,7 @@ class PlayerControls extends StatelessWidget {
   final ValueChanged<String> onQualityChanged;
   final bool autoSwitchingEnabled;
   final VoidCallback onAutoSwitchingToggle;
+  final VoidCallback? onShowStats;
 
   const PlayerControls({
     super.key,
@@ -53,6 +54,7 @@ class PlayerControls extends StatelessWidget {
     required this.onAutoSwitchingToggle,
     this.onEnterReels,
     this.epgText,
+    this.onShowStats,
   });
 
   @override
@@ -312,9 +314,23 @@ class PlayerControls extends StatelessWidget {
                                         },
                                       ),
                                     ),
-                                    const SizedBox(width: 8), // 1.3x larger
+                                     const SizedBox(width: 8), // 1.3x larger
 
-                                    // Fullscreen Toggle Button
+                                     // Stream Diagnostic Stats Button
+                                     if (onShowStats != null) ...[
+                                       GestureDetector(
+                                         onTap: onShowStats,
+                                         behavior: HitTestBehavior.opaque,
+                                         child: const Icon(
+                                           Icons.bar_chart_rounded,
+                                           color: Color(0xFFF59E0B),
+                                           size: 20,
+                                         ),
+                                       ),
+                                       const SizedBox(width: 8),
+                                     ],
+
+                                     // Fullscreen Toggle Button
                                     GestureDetector(
                                       onTap: onFullscreenToggle,
                                       behavior: HitTestBehavior.opaque,
