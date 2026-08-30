@@ -7,8 +7,6 @@ import 'package:http/http.dart' as http;
 import 'core/constants.dart';
 import 'home_page.dart';
 import 'utils/storage.dart';
-import 'models/channel.dart';
-import 'widgets/main_home_screen.dart';
 import 'widgets/offline_page.dart';
 
 void main() async {
@@ -18,7 +16,7 @@ void main() async {
   // Initialize storage preferences
   await AppStorage.init();
 
-  // Configure edge-to-edge rendering with translucent/transparent system overlay bars
+  // Configure edge-to-edge rendering with translucent system overlay bars
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
@@ -33,7 +31,6 @@ void main() async {
 enum AppState {
   splash,
   offline,
-  mainHome,
   liveTv,
 }
 
@@ -51,9 +48,6 @@ class _MyAppState extends State<MyApp> {
   bool _hasConnectionChecked = false;
   bool _isConnected = false;
 
-  Channel? _selectedInitialChannel;
-  String? _selectedInitialCategory;
-
   @override
   void initState() {
     super.initState();
@@ -67,7 +61,7 @@ class _MyAppState extends State<MyApp> {
   }
 
   void _initializeApp() {
-    // Start minimum splash delay timer (storing it so we can cancel it in dispose)
+    // Start minimum splash delay timer
     _splashTimer = Timer(const Duration(milliseconds: 2500), () {
       if (mounted) {
         setState(() {
@@ -92,40 +86,21 @@ class _MyAppState extends State<MyApp> {
   void _checkTransition() {
     if (_hasTimerFinished && _hasConnectionChecked) {
       setState(() {
-        _appState = _isConnected ? AppState.mainHome : AppState.offline;
+        _appState = _isConnected ? AppState.liveTv : AppState.offline;
       });
     }
   }
 
-  void _openLiveTv({Channel? channel, String? category}) {
-    setState(() {
-      _selectedInitialChannel = channel;
-      _selectedInitialCategory = category;
-      _appState = AppState.liveTv;
-    });
-  }
-
-  void _openMainHome() {
-    setState(() {
-      _selectedInitialChannel = null;
-      _selectedInitialCategory = null;
-      _appState = AppState.mainHome;
-    });
-  }
-
   Future<bool> _checkConnection() async {
-    // Return true immediately inside unit test runner context to bypass asynchronous network sockets
     if (Platform.environment.containsKey('FLUTTER_TEST')) {
       return true;
     }
 
     try {
       if (kIsWeb) {
-        // Fetch a tiny server file to test active connection on Web
         final response = await http.head(Uri.parse('https://raw.githubusercontent.com/genoinit/genoinit.github.io/refs/heads/main/playlist/genoin.m3u')).timeout(const Duration(seconds: 4));
         return response.statusCode == 200;
       } else {
-        // Run standard DNS lookup for mobile/desktop
         final result = await InternetAddress.lookup('google.com').timeout(const Duration(seconds: 4));
         return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
       }
@@ -138,7 +113,7 @@ class _MyAppState extends State<MyApp> {
     final bool connected = await _checkConnection();
     if (connected && mounted) {
       setState(() {
-        _appState = AppState.mainHome;
+        _appState = AppState.liveTv;
       });
     }
     return connected;
@@ -153,19 +128,9 @@ class _MyAppState extends State<MyApp> {
           key: const ValueKey('offline'),
           onRetry: _retryConnection,
         );
-      case AppState.mainHome:
-        return MainHomeScreen(
-          key: const ValueKey('mainHome'),
-          onOpenLiveTv: () => _openLiveTv(),
-          onSelectChannel: (channel) => _openLiveTv(channel: channel),
-          onSelectCategory: (category) => _openLiveTv(category: category),
-        );
       case AppState.liveTv:
-        return HomePage(
-          key: const ValueKey('liveTv'),
-          initialChannel: _selectedInitialChannel,
-          initialCategory: _selectedInitialCategory,
-          onBackToHome: _openMainHome,
+        return const HomePage(
+          key: ValueKey('liveTv'),
         );
     }
   }
@@ -211,32 +176,30 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    
+
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
     );
 
-    // Elastic scale up from 0 to 1.15, settling to 1.0
     _scaleAnimation = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween<double>(begin: 0.0, end: 1.15)
-            .chain(CurveTween(curve: Curves.easeOutBack)),
+        tween: Tween<double>(begin: 0.0, end: 1.15).chain(CurveTween(curve: Curves.easeOutBack)),
         weight: 60,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 1.15, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeInOut)),
+        tween: Tween<double>(begin: 1.15, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 40,
       ),
-    ]).animate(
+    ]).animate(_animationController);
+
+    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.08).animate(
       CurvedAnimation(
         parent: _animationController,
-        curve: const Interval(0.0, 0.5, curve: Curves.linear),
+        curve: const Interval(0.6, 1.0, curve: Curves.easeInOut),
       ),
     );
 
-    // Fade in transition
     _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _animationController,
@@ -244,29 +207,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       ),
     );
 
-    // Continuous breathing pulse
-    _pulseAnimation = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween<double>(begin: 1.0, end: 1.06)
-            .chain(CurveTween(curve: Curves.easeInOut)),
-        weight: 50,
-      ),
-      TweenSequenceItem(
-        tween: Tween<double>(begin: 1.06, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeInOut)),
-        weight: 50,
-      ),
-    ]).animate(
-      CurvedAnimation(
-        parent: _animationController,
-        curve: const Interval(0.5, 1.0, curve: Curves.linear),
-      ),
-    );
-
-    // Run scale animation, then repeat the breathing loop
     _animationController.forward().then((_) {
       if (mounted) {
-        _animationController.repeat(min: 0.5, max: 1.0, reverse: true);
+        _animationController.repeat(reverse: true, period: const Duration(milliseconds: 1400));
       }
     });
   }
@@ -281,132 +224,101 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF0C0A09),
-      body: Stack(
-        children: [
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Glowing Logo Accent with elastic scale and breathing pulse animation
-                AnimatedBuilder(
-                  animation: _animationController,
-                  builder: (context, child) {
-                    final double currentScale = _animationController.value <= 0.5
-                        ? _scaleAnimation.value
-                        : _pulseAnimation.value;
-                    return Opacity(
-                      opacity: _opacityAnimation.value,
-                      child: Transform.scale(
-                        scale: currentScale,
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: [
-                          Color(0xFFF59E0B),
-                          Color(0xFFEF4444),
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFFF59E0B).withOpacity(0.35),
-                          blurRadius: 20,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
+      body: Center(
+        child: FadeTransition(
+          opacity: _opacityAnimation,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedBuilder(
+                animation: _animationController,
+                builder: (context, child) {
+                  double scale = _animationController.isAnimating && _animationController.value <= 1.0
+                      ? _scaleAnimation.value
+                      : _pulseAnimation.value;
+                  return Transform.scale(
+                    scale: scale,
+                    child: child,
+                  );
+                },
+                child: Container(
+                  width: 100,
+                  height: 100,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFF59E0B), Color(0xFFEF4444)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    alignment: Alignment.center,
-                    child: ClipOval(
-                      child: Image.asset(
-                        'assets/ico.png',
-                        width: 72,
-                        height: 72,
-                        fit: BoxFit.cover,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFF59E0B).withOpacity(0.35),
+                        blurRadius: 24,
+                        spreadRadius: 2,
+                        offset: const Offset(0, 8),
                       ),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/ico.png',
+                      width: 92,
+                      height: 92,
+                      fit: BoxFit.cover,
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
-                // Brand Title in matching italic style
-                const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      'GENOIN',
-                      style: TextStyle(
-                        fontStyle: FontStyle.italic,
-                        color: Colors.white,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.5,
-                      ),
+              ),
+              const SizedBox(height: 24),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'GENOIN',
+                    style: TextStyle(
+                      fontStyle: FontStyle.italic,
+                      color: Colors.white,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.0,
                     ),
-                    SizedBox(width: 6),
-                    Text(
-                      'HDTV',
-                      style: TextStyle(
-                        fontStyle: FontStyle.italic,
-                        color: Color(0xFFF59E0B),
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 36),
-                // Spinner
-                const SizedBox(
-                  width: 32,
-                  height: 32,
-                  child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFF59E0B)),
-                    strokeWidth: 2.5,
                   ),
+                  SizedBox(width: 6),
+                  Text(
+                    'HDTV',
+                    style: TextStyle(
+                      fontStyle: FontStyle.italic,
+                      color: Color(0xFFF59E0B),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Live TV & Streaming Experience',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.45),
+                  fontSize: 12,
+                  letterSpacing: 0.5,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 48),
+              const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFF59E0B)),
+                ),
+              ),
+            ],
           ),
-          Positioned(
-            bottom: 28,
-            left: 0,
-            right: 0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Developed by: Saidur Rahman Bhuiyan',
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.45),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.4,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Version: 1.0',
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.3),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
