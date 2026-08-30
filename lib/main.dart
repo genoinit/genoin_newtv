@@ -62,7 +62,7 @@ class _MyAppState extends State<MyApp> {
 
   void _initializeApp() {
     // Start minimum splash delay timer
-    _splashTimer = Timer(const Duration(milliseconds: 2500), () {
+    _splashTimer = Timer(const Duration(milliseconds: 2800), () {
       if (mounted) {
         setState(() {
           _hasTimerFinished = true;
@@ -167,8 +167,9 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
+class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMixin {
+  late AnimationController _mainController;
+  late AnimationController _rotationController;
   late Animation<double> _scaleAnimation;
   late Animation<double> _pulseAnimation;
   late Animation<double> _opacityAnimation;
@@ -177,148 +178,341 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   void initState() {
     super.initState();
 
-    _animationController = AnimationController(
+    _mainController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2000),
+      duration: const Duration(milliseconds: 2200),
     );
+
+    _rotationController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 8),
+    )..repeat();
 
     _scaleAnimation = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween<double>(begin: 0.0, end: 1.15).chain(CurveTween(curve: Curves.easeOutBack)),
-        weight: 60,
+        tween: Tween<double>(begin: 0.0, end: 1.12).chain(CurveTween(curve: Curves.elasticOut)),
+        weight: 65,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 1.15, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)),
-        weight: 40,
+        tween: Tween<double>(begin: 1.12, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 35,
       ),
-    ]).animate(_animationController);
+    ]).animate(_mainController);
 
-    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.08).animate(
+    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.06).animate(
       CurvedAnimation(
-        parent: _animationController,
+        parent: _mainController,
         curve: const Interval(0.6, 1.0, curve: Curves.easeInOut),
       ),
     );
 
     _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
-        parent: _animationController,
+        parent: _mainController,
         curve: const Interval(0.0, 0.4, curve: Curves.easeIn),
       ),
     );
 
-    _animationController.forward().then((_) {
+    _mainController.forward().then((_) {
       if (mounted) {
-        _animationController.repeat(reverse: true, period: const Duration(milliseconds: 1400));
+        _mainController.repeat(reverse: true, period: const Duration(milliseconds: 1400));
       }
     });
   }
 
   @override
   void dispose() {
-    _animationController.dispose();
+    _mainController.dispose();
+    _rotationController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+
     return Scaffold(
       backgroundColor: const Color(0xFF0C0A09),
-      body: Center(
-        child: FadeTransition(
-          opacity: _opacityAnimation,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedBuilder(
-                animation: _animationController,
-                builder: (context, child) {
-                  double scale = _animationController.isAnimating && _animationController.value <= 1.0
-                      ? _scaleAnimation.value
-                      : _pulseAnimation.value;
-                  return Transform.scale(
-                    scale: scale,
-                    child: child,
-                  );
-                },
-                child: Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFF59E0B), Color(0xFFEF4444)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFF59E0B).withOpacity(0.35),
-                        blurRadius: 24,
-                        spreadRadius: 2,
-                        offset: const Offset(0, 8),
+      body: Stack(
+        children: [
+          // Background Glowing Gradient Orbs
+          Positioned(
+            top: -media.size.height * 0.15,
+            left: -media.size.width * 0.2,
+            child: Container(
+              width: media.size.width * 0.8,
+              height: media.size.width * 0.8,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFFF59E0B).withOpacity(0.12),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -media.size.height * 0.15,
+            right: -media.size.width * 0.2,
+            child: Container(
+              width: media.size.width * 0.8,
+              height: media.size.width * 0.8,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFFEF4444).withOpacity(0.1),
+              ),
+            ),
+          ),
+
+          // Main Centered Splash Content
+          Center(
+            child: FadeTransition(
+              opacity: _opacityAnimation,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // Rotating Aura Ring & Logo Badge
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // Rotating Gradient Border Aura Ring
+                      RotationTransition(
+                        turns: _rotationController,
+                        child: Container(
+                          width: 124,
+                          height: 124,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: SweepGradient(
+                              colors: [
+                                const Color(0xFFF59E0B),
+                                const Color(0xFFEF4444),
+                                const Color(0xFF3B82F6),
+                                const Color(0xFFF59E0B),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Inner Dark Mask
+                      Container(
+                        width: 116,
+                        height: 116,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(0xFF0C0A09),
+                        ),
+                      ),
+                      // Scaled & Pulsing Logo Container
+                      AnimatedBuilder(
+                        animation: _mainController,
+                        builder: (context, child) {
+                          double scale = _mainController.isAnimating && _mainController.value <= 1.0
+                              ? _scaleAnimation.value
+                              : _pulseAnimation.value;
+                          return Transform.scale(
+                            scale: scale,
+                            child: child,
+                          );
+                        },
+                        child: Container(
+                          width: 104,
+                          height: 104,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFF59E0B), Color(0xFFEF4444)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFF59E0B).withOpacity(0.4),
+                                blurRadius: 28,
+                                spreadRadius: 3,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/ico.png',
+                              width: 96,
+                              height: 96,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  alignment: Alignment.center,
-                  child: ClipOval(
-                    child: Image.asset(
-                      'assets/ico.png',
-                      width: 92,
-                      height: 92,
-                      fit: BoxFit.cover,
-                    ),
+
+                  const SizedBox(height: 28),
+
+                  // App Title & Version Sheen Badge
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      const Text(
+                        'GENOIN',
+                        style: TextStyle(
+                          fontStyle: FontStyle.italic,
+                          color: Colors.white,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.2,
+                          fontFamily: 'Poppins',
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'HDTV',
+                        style: TextStyle(
+                          fontStyle: FontStyle.italic,
+                          color: Color(0xFFF59E0B),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.8,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF59E0B).withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: const Color(0xFFF59E0B).withOpacity(0.5),
+                          ),
+                        ),
+                        child: const Text(
+                          'v2.0',
+                          style: TextStyle(
+                            color: Color(0xFFF59E0B),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
+
+                  const SizedBox(height: 8),
+
+                  // Tagline Subtitle
                   Text(
-                    'GENOIN',
+                    'UNLIMITED LIVE TV & STREAMING',
                     style: TextStyle(
-                      fontStyle: FontStyle.italic,
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                  SizedBox(width: 6),
-                  Text(
-                    'HDTV',
-                    style: TextStyle(
-                      fontStyle: FontStyle.italic,
-                      color: Color(0xFFF59E0B),
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                      color: Colors.white.withOpacity(0.5),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
                       letterSpacing: 1.5,
+                    ),
+                  ),
+
+                  const SizedBox(height: 48),
+
+                  // Custom Glowing Progress Indicator
+                  SizedBox(
+                    width: 140,
+                    child: Column(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: LinearProgressIndicator(
+                            minHeight: 3,
+                            backgroundColor: Colors.white.withOpacity(0.1),
+                            valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFF59E0B)),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Loading Channels...',
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.35),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Live TV & Streaming Experience',
-                style: TextStyle(
-                  color: Colors.white.withOpacity(0.45),
-                  fontSize: 12,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              const SizedBox(height: 48),
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFF59E0B)),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+
+          // --- Bottom Developer Information Section ---
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: media.padding.bottom > 0 ? media.padding.bottom + 12 : 24,
+            child: FadeTransition(
+              opacity: _opacityAnimation,
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.code_rounded,
+                        size: 13,
+                        color: Colors.white.withOpacity(0.4),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'DEVELOPED BY',
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.4),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1C1917),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: const Color(0xFFF59E0B).withOpacity(0.3),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.3),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.verified_rounded,
+                          size: 15,
+                          color: Color(0xFFF59E0B),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Saidur Rahman Bhuiyan',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
