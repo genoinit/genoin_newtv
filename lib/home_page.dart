@@ -8,6 +8,7 @@ import 'core/constants.dart';
 import 'models/channel.dart';
 import 'models/playlist.dart';
 import 'services/playlist_service.dart';
+import 'services/pip_service.dart';
 import 'utils/storage.dart';
 import 'utils/parser.dart';
 import 'widgets/category_tabs.dart';
@@ -78,7 +79,8 @@ class _HomePageState extends State<HomePage> {
   BoxFit _videoFit = BoxFit.contain;
 
   // Global key to preserve VideoPlayerWidgetState across mobile portrait / landscape orientation switches
-  final GlobalKey _playerKey = GlobalKey();
+  final GlobalKey<VideoPlayerWidgetState> _playerKey = GlobalKey<VideoPlayerWidgetState>();
+  bool _isInPipMode = false;
 
   bool get _isMobileDevice => Theme.of(context).platform == TargetPlatform.android || Theme.of(context).platform == TargetPlatform.iOS;
 
@@ -136,6 +138,25 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    PipService.init(
+      onPipModeChanged: (isInPip) {
+        if (mounted) {
+          setState(() {
+            _isInPipMode = isInPip;
+          });
+        }
+      },
+      onPipAction: (action) {
+        if (!mounted) return;
+        if (action == 'play_pause') {
+          _playerKey.currentState?.togglePlayPause();
+        } else if (action == 'next') {
+          _playNextChannel();
+        } else if (action == 'prev') {
+          _playPreviousChannel();
+        }
+      },
+    );
     // Default to index 0 ('📺 All Channels')
     _mobilePageController = PageController(initialPage: 0);
     _loadInitialData();
@@ -606,6 +627,28 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isInPipMode && _activeChannel != null) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: VideoPlayerWidget(
+          key: _playerKey,
+          channel: _activeChannel!,
+          isMuted: _isMuted,
+          volume: _volume,
+          isMobile: true,
+          reelsMode: false,
+          videoFit: _videoFit,
+          onVideoFitChanged: (fit) => setState(() => _videoFit = fit),
+          onPreviousChannel: _playPreviousChannel,
+          onNextChannel: _playNextChannel,
+          onListPanelToggle: () {},
+          onError: (t, s, r) {},
+          onMuteToggle: () => setState(() => _isMuted = !_isMuted),
+          onVolumeChanged: (v) => setState(() => _volume = v),
+        ),
+      );
+    }
+
     final media = MediaQuery.of(context);
     final isDesktop = media.orientation == Orientation.landscape && media.size.width > 768;
 
